@@ -1,5 +1,6 @@
+import { useEffect } from "react";
 import { HeadContent, Outlet, Scripts, createRootRoute } from "@tanstack/react-router";
-import { DefaultCatchBoundary } from "@/components/DefaultCatchBoundary";
+import { DefaultCatchBoundary, reloadOnceForNewBuild } from "@/components/DefaultCatchBoundary";
 import { NotFound } from "@/components/NotFound";
 import { Toaster } from "@/components/ui/sonner";
 import { AuthProvider } from "@/lib/AuthContext";
@@ -35,6 +36,15 @@ export const Route = createRootRoute({
 });
 
 function RootComponent() {
+  // Vite fires this when a code file from an older deploy can't be loaded.
+  useEffect(() => {
+    const onPreloadError = (event) => {
+      if (reloadOnceForNewBuild()) event.preventDefault();
+    };
+    window.addEventListener("vite:preloadError", onPreloadError);
+    return () => window.removeEventListener("vite:preloadError", onPreloadError);
+  }, []);
+
   return (
     <AuthProvider>
       <LanguageProvider>
