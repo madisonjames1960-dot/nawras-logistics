@@ -17,6 +17,7 @@ function SettingsPage() {
   const [form, setForm] = useState(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [state, setState] = useState("idle");
+  const [errorText, setErrorText] = useState("");
 
   useEffect(() => {
     opsGetSettings()
@@ -53,10 +54,12 @@ function SettingsPage() {
   const submit = async (event) => {
     event.preventDefault();
     setState("saving");
+    setErrorText("");
     try {
-      await opsSaveSettings({ data: form });
+      await opsSaveSettings({ data: { data: form } });
       setState("saved");
     } catch (error) {
+      setErrorText(error?.message || "");
       setState("error");
     }
   };
@@ -156,7 +159,12 @@ function SettingsPage() {
               {t("dash.settings.saved")}
             </span>
           ) : null}
-          {state === "error" ? <span className="text-[12px] font-semibold text-red-600">{t("dash.common.error")}</span> : null}
+          {state === "error" ? (
+            <span className="text-[12px] font-semibold text-red-600">
+              {t("dash.common.error")}
+              {errorText ? ` ${errorText}` : ""}
+            </span>
+          ) : null}
         </div>
       </form>
     </div>
