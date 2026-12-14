@@ -1,0 +1,192 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 40 33% 97%;
+    --foreground: 210 32% 12%;
+    --card: 0 0% 100%;
+    --card-foreground: 210 32% 12%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 210 32% 12%;
+    --primary: 209 62% 13%;
+    --primary-foreground: 40 33% 97%;
+    --secondary: 36 24% 92%;
+    --secondary-foreground: 210 32% 12%;
+    --muted: 36 22% 94%;
+    --muted-foreground: 214 12% 40%;
+    --accent: 36 24% 92%;
+    --accent-foreground: 210 32% 12%;
+    --destructive: 0 68% 46%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 34 16% 86%;
+    --input: 34 16% 86%;
+    --ring: 23 92% 47%;
+    --chart-1: 23 92% 47%;
+    --chart-2: 209 62% 13%;
+    --chart-3: 36 40% 62%;
+    --chart-4: 199 55% 38%;
+    --chart-5: 12 65% 52%;
+    --radius: 0.25rem;
+    --font-heading: "Manrope", ui-sans-serif, system-ui, sans-serif;
+    --font-body: "Manrope", ui-sans-serif, system-ui, sans-serif;
+    --font-display: "Manrope", ui-sans-serif, system-ui, sans-serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    --sidebar-background: 40 33% 97%;
+    --sidebar-foreground: 210 32% 12%;
+    --sidebar-primary: 209 62% 13%;
+    --sidebar-primary-foreground: 40 33% 97%;
+    --sidebar-accent: 36 24% 92%;
+    --sidebar-accent-foreground: 210 32% 12%;
+    --sidebar-border: 34 16% 86%;
+    --sidebar-ring: 23 92% 47%;
+  }
+
+  [dir="rtl"] {
+    --font-heading: "IBM Plex Sans Arabic", "Manrope", ui-sans-serif, sans-serif;
+    --font-body: "IBM Plex Sans Arabic", "Manrope", ui-sans-serif, sans-serif;
+    --font-display: "IBM Plex Sans Arabic", "Manrope", ui-sans-serif, sans-serif;
+  }
+
+  .dark {
+    --background: 210 32% 8%;
+    --foreground: 40 33% 97%;
+    --card: 210 30% 11%;
+    --card-foreground: 40 33% 97%;
+    --popover: 210 30% 11%;
+    --popover-foreground: 40 33% 97%;
+    --primary: 40 33% 97%;
+    --primary-foreground: 210 32% 12%;
+    --secondary: 210 20% 18%;
+    --secondary-foreground: 40 33% 97%;
+    --muted: 210 20% 18%;
+    --muted-foreground: 210 12% 65%;
+    --accent: 210 20% 18%;
+    --accent-foreground: 40 33% 97%;
+    --destructive: 0 62.8% 40%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 210 18% 22%;
+    --input: 210 18% 22%;
+    --ring: 23 92% 47%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    @apply bg-background text-foreground font-body antialiased;
+    font-feature-settings: "ss01" on, "cv11" on;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    @apply font-heading;
+    letter-spacing: -0.02em;
+  }
+
+  [dir="rtl"] h1,
+  [dir="rtl"] h2,
+  [dir="rtl"] h3,
+  [dir="rtl"] h4 {
+    letter-spacing: 0;
+  }
+
+  ::selection {
+    background: #e85d04;
+    color: #ffffff;
+  }
+}
+
+@layer components {
+  .shell {
+    @apply mx-auto w-full max-w-[1280px] px-5 sm:px-8 lg:px-12;
+  }
+
+  .eyebrow {
+    @apply inline-flex items-center gap-3 text-[11px] font-semibold uppercase tracking-[0.24em] text-brand-orange;
+  }
+
+  .eyebrow::before {
+    content: "";
+    @apply block h-px w-8 bg-brand-orange;
+  }
+
+  [dir="rtl"] .eyebrow {
+    letter-spacing: 0.04em;
+  }
+
+  .brand-mark {
+    letter-spacing: 0.16em;
+  }
+
+  [dir="rtl"] .brand-mark {
+    letter-spacing: 0.04em;
+  }
+
+  .display {
+    @apply font-heading font-extrabold leading-[0.95] tracking-[-0.03em];
+  }
+
+  [dir="rtl"] .display {
+    @apply leading-[1.15] tracking-normal;
+  }
+
+  .hairline {
+    @apply border-t border-border;
+  }
+
+  .field-label {
+    @apply text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground;
+  }
+
+  [dir="rtl"] .field-label {
+    letter-spacing: 0.02em;
+  }
+}
+
+@layer utilities {
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+}
+
+/* Leaflet */
+.leaflet-container {
+  font-family: var(--font-body);
+  background: #0a1f33;
+}
+
+.leaflet-control-attribution {
+  font-size: 9px;
+  background: rgba(255, 255, 255, 0.7) !important;
+  color: #4b5563 !important;
+}
+
+.leaflet-container a {
+  color: #4b5563 !important;
+}
+
+.leaflet-tooltip {
+  border: none !important;
+  border-radius: 2px !important;
+  box-shadow: 0 4px 14px rgba(10, 31, 51, 0.18) !important;
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  color: #0a1f33 !important;
+  padding: 4px 8px !important;
+}

@@ -1,0 +1,93 @@
+{
+  "type": "object",
+  "name": "SupportTicket",
+  "properties": {
+    "name": {
+      "type": "string"
+    },
+    "email": {
+      "type": "string"
+    },
+    "phone": {
+      "type": "string"
+    },
+    "subject": {
+      "type": "string"
+    },
+    "message": {
+      "type": "string"
+    },
+    "type": {
+      "type": "string",
+      "enum": [
+        "general",
+        "quote",
+        "shipment",
+        "claim"
+      ],
+      "enumColors": [
+        "gray",
+        "blue",
+        "purple",
+        "red"
+      ]
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "new",
+        "in_progress",
+        "resolved",
+        "closed"
+      ],
+      "enumColors": [
+        "yellow",
+        "blue",
+        "green",
+        "gray"
+      ]
+    },
+    "source": {
+      "type": "string",
+      "enum": [
+        "website",
+        "portal"
+      ],
+      "enumColors": [
+        "gray",
+        "blue"
+      ]
+    },
+    "reference": {
+      "type": "string"
+    },
+    "admin_reply": {
+      "type": "string"
+    }
+  },
+  "rls": {
+    "create": {},
+    "read": {
+      "$or": [
+        {
+          "created_by_id": "{{user.id}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "update": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "delete": {
+      "user_condition": {
+        "role": "admin"
+      }
+    }
+  }
+}
