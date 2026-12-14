@@ -32,6 +32,7 @@ function ShipmentDetail() {
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [notice, setNotice] = useState("");
+  const [saveError, setSaveError] = useState("");
   const settings = useSiteSettings();
 
   const load = () =>
@@ -62,10 +63,13 @@ function ShipmentDetail() {
 
   const save = async (values) => {
     setSaving(true);
+    setSaveError("");
     try {
       await opsUpdateShipment({ data: { id, patch: values } });
       setEditing(false);
       await load();
+    } catch (caught) {
+      setSaveError(caught?.message || t("dash.common.error"));
     } finally {
       setSaving(false);
     }
@@ -347,6 +351,7 @@ function ShipmentDetail() {
           <DialogHeader>
             <DialogTitle>{t("dash.shipments.editTitle")}</DialogTitle>
           </DialogHeader>
+          {saveError ? <p className="border border-red-200 bg-red-50 p-3 text-sm text-red-700">{saveError}</p> : null}
           <ShipmentForm
             initial={shipment}
             onSubmit={save}
