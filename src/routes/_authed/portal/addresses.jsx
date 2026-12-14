@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { Loader2, Plus } from "lucide-react";
 import { AddressCard, AddressForm } from "@/components/portal/AddressForm";
-import { base44 } from "@/api/base44Client";
+import { portalDeleteAddress, portalListAddresses, portalSaveAddress } from "@/lib/portal-fns";
 import { useI18n } from "@/lib/i18n";
 
 export const Route = createFileRoute("/_authed/portal/addresses")({
@@ -31,7 +31,7 @@ function AddressesPage() {
     delete: t("dash.common.delete"),
   };
 
-  const load = () => base44.entities.SavedAddress.list("-created_date", 50).then((rows) => setItems(rows));
+  const load = () => portalListAddresses().then((rows) => setItems(rows));
 
   useEffect(() => {
     load();
@@ -40,8 +40,7 @@ function AddressesPage() {
   const save = async (values) => {
     setSaving(true);
     try {
-      if (editing?.id) await base44.entities.SavedAddress.update(editing.id, values);
-      else await base44.entities.SavedAddress.create(values);
+      await portalSaveAddress({ data: { id: editing?.id || undefined, data: values } });
       setEditing(null);
       await load();
     } finally {
@@ -50,7 +49,7 @@ function AddressesPage() {
   };
 
   const remove = async (id) => {
-    await base44.entities.SavedAddress.delete(id);
+    await portalDeleteAddress({ data: { id } });
     await load();
   };
 

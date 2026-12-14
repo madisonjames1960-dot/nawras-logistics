@@ -1,72 +1,61 @@
-import { createClientFromRequest, getAccessToken } from "@base44/sdk";
 import { createMiddleware } from "@tanstack/react-start";
 import { getRequest, setResponseStatus } from "@tanstack/react-start/server";
+import { getAccessToken } from "@/lib/supabaseClient";
 
-// Both middlewares hand handlers the same lazy `context.getBase44()`: a
-// function, not the client, because the client needs the platform headers and
-// a handler that never touches Base44 must still answer without them. The
-// platform sets those headers on every request that reaches the server; a
-// visitor's Authorization header makes the client act as that visitor.
-const withGetBase44 = (next, request = getRequest()) => {
-  let client;
-  return next({ context: { getBase44: () => (client ??= createClientFromRequest(request)) } });
-};
+// Server-only helpers are loaded lazily so they never end up in the browser bundle.
+const serverDb = async (actor) => (await import("@/lib/server/db.server")).createDb(actor);
+const serverAuth = async () => import("@/lib/server/auth.server");
 
-// Applied to every server function by src/start.js: sends the visitor's Base44
-// access token with the call so `context.getBase44()` acts as the visitor (entity
-// access rules apply). Anonymous visitors send nothing and get an anonymous client.
+// Applied to every server function by src/start.js: the browser sends the visitor's
+// Supabase access token, and handlers get `context.getDb()`, the server's data layer.
 export const authMiddleware = createMiddleware({ type: "function" })
   .client(async ({ next }) => {
-    const token = typeof window === "undefined" ? null : getAccessToken();
+    const token = await getAccessToken();
     return next({ headers: token ? { Authorization: `Bearer ${token}` } : {} });
   })
-  .server(({ next }) => withGetBase44(next));
+  .server(async ({ next }) => {
+    const db = await serverDb(null);
+    return next({ context: { getDb: () => db } });
+  });
 
-// Applied to every request by src/start.js, so a server route handler
-// (`server.handlers`) receives the same `context.getBase44()` as a server function.
-export const base44RequestMiddleware = createMiddleware({ type: "request" }).server(({ next, request }) =>
-  withGetBase44(next, request),
-);
+// Applied to every request by src/start.js, so a server route handler gets `context.getDb()` too.
+export const dbRequestMiddleware = createMiddleware({ type: "request" }).server(async ({ next }) => {
+  const db = await serverDb(null);
+  return next({ context: { getDb: () => db } });
+});
 
-// Only an auth rejection means "not signed in"; outages and rate limits propagate as themselves.
-const currentUser = (context) =>
-  context
-    .getBase44()
-    .auth.me()
-    .catch((error) => {
-      if (error?.status === 401 || error?.status === 403) return null;
-      throw error;
-    });
+function bearer(request) {
+  const header = request?.headers?.get("authorization") ?? "";
+  return header.toLowerCase().startsWith("bearer ") ? header.slice(7).trim() : "";
+}
 
-// Neither middleware authenticates anyone. Add this to a server function that
-// needs a signed-in caller; it rejects anonymous callers and sets `context.user`:
-//   createServerFn().middleware([requireUser]).handler(({ context }) => context.user.id)
-export const requireUser = createMiddleware({ type: "function" }).server(async ({ next, context }) => {
-  const user = await currentUser(context);
+// Rejects anonymous callers and sets `context.user` (the profile: id, email, full_name,
+// role, staff_role, phone, company). `context.getDb()` then stamps that user on new records.
+export const requireUser = createMiddleware({ type: "function" }).server(async ({ next }) => {
+  const { userFromToken } = await serverAuth();
+  const user = await userFromToken(bearer(getRequest()));
   if (!user) {
     setResponseStatus(401);
     throw Object.assign(new Error("Unauthorized"), { status: 401, code: "UNAUTHORIZED" });
   }
-  return next({ context: { user } });
+  const db = await serverDb(user);
+  return next({ context: { user, getDb: () => db } });
 });
 
-// The same for a server route: `server: { middleware: [requireUserRoute], handlers }` answers
-// anonymous callers with 401 and sets `context.user`. Only on src/routes/api/* files: a route's
-// middleware also runs for every route under it, and page navigations carry no token.
-export const requireUserRoute = createMiddleware({ type: "request" }).server(async ({ next, context }) => {
-  const user = await currentUser(context);
+// Like requireUser, but lets anonymous callers through with `context.user` = null.
+export const optionalUser = createMiddleware({ type: "function" }).server(async ({ next }) => {
+  const { userFromToken } = await serverAuth();
+  const token = bearer(getRequest());
+  const user = token ? await userFromToken(token) : null;
+  const db = await serverDb(user);
+  return next({ context: { user, getDb: () => db } });
+});
+
+// The same as requireUser for a server route under src/routes/api/*.
+export const requireUserRoute = createMiddleware({ type: "request" }).server(async ({ next, request }) => {
+  const { userFromToken } = await serverAuth();
+  const user = await userFromToken(bearer(request));
   if (!user) return Response.json({ error: "Unauthorized" }, { status: 401 });
-  return next({ context: { user } });
+  const db = await serverDb(user);
+  return next({ context: { user, getDb: () => db } });
 });
-
-// Routes under src/routes/api/public-routes/ answer anyone, even on a Private app (webhooks, calendar
-// feeds, OAuth callbacks, unsubscribe links), so one whose caller can prove itself uses this middleware.
-// `verify({ request, context })` checks a signature, shared secret or signed token on a copy of
-// the request (the body stays readable) and returns the verified caller, or null for a 401:
-//   server: { middleware: [verifyCaller(verifyStripeSignature)], handlers }  // handlers read context.caller
-export const verifyCaller = (verify) =>
-  createMiddleware({ type: "request" }).server(async ({ next, request, context }) => {
-    const caller = await verify({ request: request.clone(), context });
-    if (!caller) return Response.json({ error: "Unauthorized" }, { status: 401 });
-    return next({ context: { caller } });
-  });

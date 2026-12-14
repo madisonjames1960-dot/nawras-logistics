@@ -1,39 +1,59 @@
-# Base44 App — TanStack Start
+# Nawras Logistics
 
-A full-stack Base44 app: [TanStack Start](https://tanstack.com/start) (React 19, plain JavaScript) with file-based routes, server functions and server routes, server-rendered and hosted by Base44.
+Public logistics website with package tracking, a customer portal and a staff
+dashboard. Built with TanStack Start (React 19). Data, sign-in and file storage
+run on Supabase. Hosted on Vercel.
 
-## What is in the starter
+## What's where
 
-| Route | File |
-| --- | --- |
-| `/` | `src/routes/index.jsx` — a placeholder home page, replaced by the app's own |
+- Public site: `/`, `/services`, `/track?number=NB-XXXXXXXX`, `/contact` …
+- Customer portal: `/portal` (sign up at `/register`).
+- Staff dashboard: `/ops` (admins and staff only).
+  - **Shipments**: create, edit, and record each movement (status, location, facility).
+    Every movement shows on the public tracking page straight away.
+  - **Print label**: on a shipment page. Prints a label with the tracking number and a
+    QR code that opens the tracking page. **Copy code** and **Copy tracking link** sit beside it.
+  - **Team**: add staff. You get a one-time sign-up link to send them.
+  - **Settings**: company name, support email, phone, WhatsApp, address, hours.
 
-## Run locally
+## Local development
 
 ```bash
-npm ci
-base44 login   # one-time per machine
-base44 link    # one-time per clone
-base44 dev     # local backend + app together
+npm install
+cp .env.example .env   # fill in the Supabase values
+npm run dev
 ```
 
-## Build and publish
+## Database
 
-```bash
-npm run build         # -> dist/client (assets) + dist/server (the Worker)
-base44 deploy         # or publish from the Base44 builder
+`supabase/migrations/0001_init.sql` creates every table, with row level security on
+and no public access: the browser only signs in, and all data goes through the
+server functions in `src/lib/*-fns.js` using the service role key on the server.
+`supabase/seed.sql` holds the demo data.
+
+## Deploying on Vercel
+
+1. Import this GitHub repo in Vercel (framework preset: Other; build command `npm run build`).
+2. Connect the Supabase integration to the project, or add the variables from `.env.example`.
+3. Deploy.
+
+## Going live with your own domain, email and phone
+
+1. **Domain**: Vercel > Project > Settings > Domains > add it and follow the DNS steps.
+   Then set `SITE_URL=https://yourdomain.com` in Vercel and redeploy.
+2. **Supabase sign-in URLs**: Supabase > Authentication > URL Configuration.
+   Set Site URL to your domain and add `https://yourdomain.com/**` to Redirect URLs.
+3. **Email sending** (password resets, sign-up confirmations): Supabase >
+   Authentication > Emails > SMTP settings, with your mail provider's details.
+   After that you can set `REQUIRE_EMAIL_CONFIRMATION=true` if you want it.
+4. **Support email, phone, WhatsApp** shown on the site: staff dashboard > Settings.
+
+## Making someone an admin
+
+The first admin is set in the database:
+
+```sql
+update public.profiles set role = 'admin' where email = 'you@example.com';
 ```
 
-There is no `index.html`: the HTML document is rendered on the server from `src/routes/__root.jsx`. The build runs through the [Cloudflare Vite plugin](https://developers.cloudflare.com/workers/vite-plugin/), so dev and build both execute server code in `workerd`.
-
-## How the pieces fit
-
-- **Pages** are files in `src/routes/`. A route's `loader` runs on the server for a document request and in the browser for a client navigation; `Route.useLoaderData()` gives the component the resolved data.
-- **Server functions** (in `src/lib/server-fns.js`, created with the first one) are RPCs created with `createServerFn`. `src/start.js` runs every one of them through `authMiddleware`, which sends the visitor's token along, so `context.getBase44()` returns a client acting as that visitor and entity access rules apply. `context.getBase44().asServiceRole` bypasses them, so use it only after authenticating the caller (`.middleware([requireUser])`) and checking they may access the records involved: server functions and server routes are public endpoints anyone can call with any input. See **Server Security** in `AGENTS.md`. Call it only in handlers that need Base44: it reads the platform headers, and a handler that never calls it works without them.
-- **Secrets** are read in server code with `import { secrets } from "base44:runtime"` → `secrets.get("NAME")`, inside a handler. Never `process.env`.
-- **Server routes** (`src/routes/api/*.js`) are raw HTTP endpoints for URLs something other than the app's own code requests (webhooks, downloads, feeds); the app's pages call server functions. Routes for callers without a Base44 login go under `src/routes/api/public-routes/`, the only prefix a Private app leaves open; one whose caller can prove itself (webhook, signed link) checks it with `verifyCaller` from `src/lib/auth-middleware.js`. `src/start.js` runs every request through `base44RequestMiddleware`, so their `server.handlers` receive the same `context.getBase44()` (`({ request, params, context }) => …`).
-- **Server-only code** lives in `*.server.js` files (TanStack refuses to bundle them for the browser).
-- **Auth** is resolved client-side after hydration (`useAuth()`); the server is anonymous on a document request, so give per-user pages `ssr: false`.
-- **Sign-in and gated pages** are not wired in the starter: `src/components/auth/` holds the pages (login, register, password reset, MCP consent) and a login gate for `src/routes/_authed/`, to add when the app needs them. See **Adding Authentication** in `AGENTS.md`.
-- **AI**: TanStack AI is installed and runs on the Base44 AI gateway, with no API key and usage billed to the app's AI credits. `gatewayModel(context.getBase44())` in `src/lib/ai.server.js` builds the adapter; `AGENTS.md` has a streaming chat example (a server function plus `useChat`).
-- **Caching**: the platform caches only what a route opts into via `headers()` (`Cache-Control: public, s-maxage=…`). Everything else is served fresh.
+After that, admins manage everyone else from the Team page.

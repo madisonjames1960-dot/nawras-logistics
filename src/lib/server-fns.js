@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { requireUser } from "@/lib/auth-middleware";
+import { optionalUser, requireUser } from "@/lib/auth-middleware";
 import { asArray, maskName } from "@/lib/server/shared.server";
 
 const PUBLIC_SHIPMENT_FIELDS = [
@@ -54,13 +54,13 @@ function publicEvent(event) {
 export const trackShipment = createServerFn({ method: "POST" })
   .validator(z.object({ number: z.string().trim().min(3).max(40) }))
   .handler(async ({ data, context }) => {
-    const base44 = context.getBase44().asServiceRole;
+    const db = context.getDb();
     const number = data.number.trim().toUpperCase();
-    const found = asArray(await base44.entities.Shipment.filter({ tracking_number: number }, { limit: 1 }));
+    const found = asArray(await db.entities.Shipment.filter({ tracking_number: number }, { limit: 1 }));
     if (!found.length) return { found: false };
     const shipment = found[0];
     const events = asArray(
-      await base44.entities.ShipmentEvent.filter({ shipment_id: shipment.id }, { sort: "occurred_at" }),
+      await db.entities.ShipmentEvent.filter({ shipment_id: shipment.id }, { sort: "occurred_at" }),
     );
     // Only the shipment's own public history is returned.
     return {
@@ -72,6 +72,7 @@ export const trackShipment = createServerFn({ method: "POST" })
 
 // Website enquiry form (also used by the customer portal).
 export const submitEnquiry = createServerFn({ method: "POST" })
+  .middleware([optionalUser])
   .validator(
     z.object({
       name: z.string().trim().min(2).max(120),
@@ -85,8 +86,8 @@ export const submitEnquiry = createServerFn({ method: "POST" })
     }),
   )
   .handler(async ({ data, context }) => {
-    const base44 = context.getBase44().asServiceRole;
-    const ticket = await base44.entities.SupportTicket.create({
+    const db = context.getDb();
+    const ticket = await db.entities.SupportTicket.create({
       name: data.name,
       email: data.email.toLowerCase(),
       phone: data.phone,
@@ -105,14 +106,14 @@ export const submitEnquiry = createServerFn({ method: "POST" })
 export const customerOverview = createServerFn({ method: "POST" })
   .middleware([requireUser])
   .handler(async ({ context }) => {
-    const base44 = context.getBase44().asServiceRole;
+    const db = context.getDb();
     const email = (context.user.email || "").toLowerCase();
     const [shipmentsRaw, notificationsRaw] = await Promise.all([
-      base44.entities.Shipment.filter(
+      db.entities.Shipment.filter(
         { $or: [{ customer_email: email }, { created_by_id: context.user.id }] },
         { sort: "-created_date", limit: 60 },
       ),
-      base44.entities.Notification.filter({ user_email: email }, { sort: "-created_date", limit: 12 }),
+      db.entities.Notification.filter({ user_email: email }, { sort: "-created_date", limit: 12 }),
     ]);
     const shipments = asArray(shipmentsRaw);
     const notifications = asArray(notificationsRaw);
@@ -150,15 +151,15 @@ export const customerShipment = createServerFn({ method: "POST" })
   .middleware([requireUser])
   .validator(z.object({ id: z.string().min(1).max(64) }))
   .handler(async ({ data, context }) => {
-    const base44 = context.getBase44().asServiceRole;
+    const db = context.getDb();
     const email = (context.user.email || "").toLowerCase();
-    const shipment = await base44.entities.Shipment.get(data.id).catch(() => null);
+    const shipment = await db.entities.Shipment.get(data.id).catch(() => null);
     if (!shipment) return { found: false };
     const owns = shipment.customer_email?.toLowerCase() === email || shipment.created_by_id === context.user.id;
     if (!owns) return { found: false };
 
     const events = asArray(
-      await base44.entities.ShipmentEvent.filter({ shipment_id: shipment.id }, { sort: "occurred_at" }),
+      await db.entities.ShipmentEvent.filter({ shipment_id: shipment.id }, { sort: "occurred_at" }),
     );
 
     return {

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, FileText, Loader2, Pencil, Trash2, Upload } from "lucide-react";
+import { ArrowLeft, Copy, FileText, Link2, Loader2, Pencil, Printer, Trash2, Upload } from "lucide-react";
 import { Panel } from "@/components/ops/PageHeader";
 import { DetailRow } from "@/components/ops/FormBits";
 import { ShipmentForm } from "@/components/ops/ShipmentForm";
@@ -8,7 +8,10 @@ import { MovementForm } from "@/components/ops/MovementForm";
 import { TrackingTimeline } from "@/components/track/TrackingTimeline";
 import { StatusBadge } from "@/components/track/StatusBadge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { base44 } from "@/api/base44Client";
+import { getSupabase } from "@/lib/supabaseClient";
+import { opsAttachDocument, opsDocumentLink, opsDocumentUploadUrl } from "@/lib/document-fns";
+import { printShipmentLabel, trackingUrl } from "@/lib/print-label";
+import { useSiteSettings } from "@/lib/useSiteSettings";
 import { opsDeleteShipment, opsGetShipment, opsUpdateShipment } from "@/lib/ops-fns";
 import { formatDate, formatDateTime, formatNumber } from "@/lib/format";
 import { serviceTypes, shippingMethods } from "@/lib/content";
@@ -28,6 +31,8 @@ function ShipmentDetail() {
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [notice, setNotice] = useState("");
+  const settings = useSiteSettings();
 
   const load = () =>
     opsGetShipment({ data: { id } })
@@ -77,10 +82,16 @@ function ShipmentDetail() {
     if (!file) return;
     setUploading(true);
     try {
-      const { file_uri } = await base44.integrations.Core.UploadPrivateFile({ file });
-      const next = [...documents, { name: file.name, file_uri, uploaded_at: new Date().toISOString() }];
-      await opsUpdateShipment({ data: { id, patch: { documents: next } } });
+      setNotice("");
+      const { path, token } = await opsDocumentUploadUrl({ data: { id, filename: file.name } });
+      const { error } = await getSupabase()
+        .storage.from("shipment-documents")
+        .uploadToSignedUrl(path, token, file, { contentType: file.type || undefined });
+      if (error) throw error;
+      await opsAttachDocument({ data: { id, path, name: file.name } });
       await load();
+    } catch {
+      setNotice(t("dash.shipments.uploadFailed"));
     } finally {
       setUploading(false);
       event.target.value = "";
@@ -88,8 +99,51 @@ function ShipmentDetail() {
   };
 
   const openDocument = async (document) => {
-    const { signed_url } = await base44.integrations.Core.CreateFileSignedUrl({ file_uri: document.file_uri });
-    window.open(signed_url, "_blank", "noopener");
+    if (!document.path) return;
+    const tab = window.open("", "_blank");
+    try {
+      const { url } = await opsDocumentLink({ data: { id, path: document.path } });
+      if (tab) tab.location.href = url;
+      else window.location.href = url;
+    } catch {
+      tab?.close();
+      setNotice(t("dash.common.error"));
+    }
+  };
+
+  const copy = async (text) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setNotice(t("dash.shipments.copied"));
+      setTimeout(() => setNotice(""), 2000);
+    } catch {
+      window.prompt("", text);
+    }
+  };
+
+  const printLabel = async () => {
+    setNotice("");
+    try {
+      await printShipmentLabel({
+        shipment,
+        companyName: settings.company_name,
+        supportPhone: settings.support_phone,
+        labels: {
+          scan: t("dash.shipments.labelScan"),
+          to: t("dash.shipments.labelTo"),
+          from: t("dash.shipments.labelFrom"),
+          route: t("dash.shipments.labelRoute"),
+          service: t("dash.shipments.labelService"),
+          serviceValue: service ? tr(service) : "",
+          pieces: t("dash.shipments.packageCount"),
+          weight: t("dash.shipments.weight"),
+          date: t("dash.shipments.labelDate"),
+          print: t("dash.shipments.labelPrint"),
+        },
+      });
+    } catch {
+      setNotice(t("dash.shipments.popupBlocked"));
+    }
   };
 
   return (
@@ -114,8 +168,33 @@ function ShipmentDetail() {
           <p className="mt-1.5 text-[11.5px] text-muted-foreground">
             {t("dash.shipments.created")}: {formatDateTime(shipment.created_date, lang)}
           </p>
+          {notice ? <p className="mt-1.5 text-[11.5px] font-semibold text-brand-orange">{notice}</p> : null}
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={printLabel}
+            className="inline-flex items-center gap-1.5 bg-brand-navy px-3 py-2 text-[11.5px] font-semibold text-white hover:opacity-90"
+          >
+            <Printer className="h-3.5 w-3.5" />
+            {t("dash.shipments.printLabel")}
+          </button>
+          <button
+            type="button"
+            onClick={() => copy(shipment.tracking_number)}
+            className="inline-flex items-center gap-1.5 border border-border bg-white px-3 py-2 text-[11.5px] font-semibold text-brand-navy hover:border-brand-navy"
+          >
+            <Copy className="h-3.5 w-3.5" />
+            {t("dash.shipments.copyCode")}
+          </button>
+          <button
+            type="button"
+            onClick={() => copy(trackingUrl(shipment.tracking_number))}
+            className="inline-flex items-center gap-1.5 border border-border bg-white px-3 py-2 text-[11.5px] font-semibold text-brand-navy hover:border-brand-navy"
+          >
+            <Link2 className="h-3.5 w-3.5" />
+            {t("dash.shipments.copyLink")}
+          </button>
           <Link
             to="/track"
             search={{ number: shipment.tracking_number }}
@@ -228,9 +307,10 @@ function ShipmentDetail() {
                 <li className="px-4 py-4 text-[11.5px] text-muted-foreground">{t("dash.common.none")}</li>
               ) : (
                 documents.map((document, index) => (
-                  <li key={`${document.file_uri}-${index}`}>
+                  <li key={`${document.path || document.file_uri || document.name}-${index}`}>
                     <button
                       type="button"
+                      disabled={!document.path}
                       onClick={() => openDocument(document)}
                       className="flex w-full items-center gap-2 px-4 py-2.5 text-start text-[11.5px] text-brand-navy hover:bg-brand-cream/60"
                     >

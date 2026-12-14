@@ -1,44 +1,109 @@
-import { Lock, LogIn, Mail } from "lucide-react";
-import { useState } from "react";
+import { Lock, LogIn, Mail, ShieldCheck } from "lucide-react";
+import { useEffect, useState } from "react";
 import { AuthLayout } from "@/components/auth/AuthLayout";
 import { AuthError, AuthLink, GoogleButton, OrDivider, SubmitButton } from "@/components/auth/parts";
 import { Input } from "@/components/ui/input";
+import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
 import { Label } from "@/components/ui/label";
-import { MfaFlow } from "@/components/auth/MfaFlow";
-import { MfaScreen } from "@/components/auth/MfaParts";
-import { loginWithMfa } from "@/lib/authMfa";
+import { getSupabase } from "@/lib/supabaseClient";
+import { authMessage, needsSecondStep, verifyTotp } from "@/lib/authFlow";
 import { safeReturnTo } from "@/lib/authReturnTo";
 
-// The /login page. ?returnTo= (or the platform's ?from_url=) is where the visitor
-// goes after signing in — the login gate and the MCP consent page send people here with it.
+// The /login page. ?returnTo= is where the visitor goes after signing in.
+// Accounts with two-step sign-in on get a second screen for their authenticator code.
 export function LoginPage() {
   const returnTo = safeReturnTo();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [code, setCode] = useState("");
+  const [step, setStep] = useState("form");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [mfaChallenge, setMfaChallenge] = useState(null);
+
+  // Someone already signed in who still owes the code (sent here by the login gate).
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const { data } = await getSupabase().auth.getSession();
+        if (!data.session || !active) return;
+        if (await needsSecondStep()) setStep("code");
+        else window.location.replace(returnTo);
+      } catch {
+        // not configured or signed out: show the form
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [returnTo]);
 
   async function submit(e) {
     e.preventDefault();
     setError("");
     setBusy(true);
     try {
-      const result = await loginWithMfa(email, password);
-      if (result.mfa_required) {
-        setMfaChallenge(result);
+      const { error: signInError } = await getSupabase().auth.signInWithPassword({ email: email.trim(), password });
+      if (signInError) throw signInError;
+      if (await needsSecondStep()) {
+        setStep("code");
+        setBusy(false);
         return;
       }
-      // A hard redirect: the app re-initializes with the new session.
       window.location.href = returnTo;
     } catch (err) {
-      setError(err.message || "Invalid email or password");
+      setError(authMessage(err, "Wrong email or password."));
       setBusy(false);
     }
   }
 
-  // The second sign-in step (authenticator app or text message) replaces the whole page.
-  if (mfaChallenge) return <MfaScreen><MfaFlow challenge={mfaChallenge} returnTo={returnTo} /></MfaScreen>;
+  async function submitCode(e) {
+    e.preventDefault();
+    setError("");
+    setBusy(true);
+    try {
+      await verifyTotp(code);
+      window.location.href = returnTo;
+    } catch (err) {
+      setError(err.message);
+      setCode("");
+      setBusy(false);
+    }
+  }
+
+  async function cancelCode() {
+    await getSupabase().auth.signOut().catch(() => {});
+    setStep("form");
+    setCode("");
+    setError("");
+  }
+
+  if (step === "code") {
+    return (
+      <AuthLayout icon={ShieldCheck} title="Two-step sign-in" subtitle="Enter the 6-digit code from your authenticator app">
+        <AuthError>{error}</AuthError>
+        <form onSubmit={submitCode}>
+          <div className="mb-6 flex justify-center">
+            <InputOTP maxLength={6} value={code} onChange={setCode} autoFocus autoComplete="one-time-code">
+              <InputOTPGroup>
+                {[0, 1, 2, 3, 4, 5].map((i) => (
+                  <InputOTPSlot key={i} index={i} />
+                ))}
+              </InputOTPGroup>
+            </InputOTP>
+          </div>
+          <SubmitButton busy={busy} busyLabel="Checking..." disabled={busy || code.length < 6}>
+            Continue
+          </SubmitButton>
+        </form>
+        <p className="mt-6 text-center text-sm text-muted-foreground">
+          <button type="button" onClick={cancelCode} className="font-medium text-primary hover:underline">
+            Use a different account
+          </button>
+        </p>
+      </AuthLayout>
+    );
+  }
 
   return (
     <AuthLayout icon={LogIn} title="Welcome back" subtitle="Log in to your account">

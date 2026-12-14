@@ -2,7 +2,8 @@ import { Link } from "@tanstack/react-router";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { GoogleIcon } from "./GoogleIcon";
-import { signInWithProvider } from "@/lib/authMfaFlow";
+import { signInWithGoogle } from "@/lib/authFlow";
+import { publicConfig } from "@/lib/supabaseClient";
 import { returnToSearch } from "@/lib/authReturnTo";
 
 // Small pieces the auth pages share.
@@ -31,13 +32,15 @@ export function SubmitButton({ busy, busyLabel, children, ...props }) {
   );
 }
 
+// Shown only when Google sign-in is switched on (ENABLE_GOOGLE_SIGNIN=true and set up in Supabase).
 export function GoogleButton({ returnTo, onError }) {
+  if (!publicConfig.googleSignIn) return null;
   return (
     <Button
       type="button"
       variant="outline"
       className="mb-6 h-12 w-full text-sm font-medium"
-      onClick={() => signInWithProvider("google", returnTo).catch((err) => onError(err.message || "Unable to sign in with Google"))}
+      onClick={() => signInWithGoogle(returnTo).catch((err) => onError(err.message || "Unable to sign in with Google"))}
     >
       <GoogleIcon className="mr-2 h-5 w-5" />
       Continue with Google
@@ -46,6 +49,7 @@ export function GoogleButton({ returnTo, onError }) {
 }
 
 export function OrDivider() {
+  if (!publicConfig.googleSignIn) return null;
   return (
     <div className="relative mb-6">
       <div className="absolute inset-0 flex items-center">

@@ -12,6 +12,16 @@ import {
   notifyCustomer,
 } from "@/lib/server/shared.server";
 import { ALL_STATUSES, findStatus } from "@/lib/statuses";
+import { getRequest } from "@tanstack/react-start/server";
+
+// The public address of the site, for links in invites. SITE_URL wins when set.
+function siteOrigin() {
+  if (process.env.SITE_URL) return process.env.SITE_URL.replace(/\/+$/, "");
+  const request = getRequest();
+  const host = request.headers.get("x-forwarded-host") || request.headers.get("host");
+  const proto = request.headers.get("x-forwarded-proto") || "https";
+  return host ? `${proto}://${host}` : new URL(request.url).origin;
+}
 
 const STATUS_VALUES = ALL_STATUSES.map((status) => status.value);
 const DRIVER_STATUSES = ["out_for_delivery", "delivered", "delivery_failed", "on_hold"];
@@ -71,8 +81,8 @@ function locationLabel(city, country) {
   return [city, country].filter(Boolean).join(", ");
 }
 
-async function createEvent(base44, { shipment, status, description, location, facility, occurredAt, staff, internalNote, visibility }) {
-  return base44.entities.ShipmentEvent.create({
+async function createEvent(db, { shipment, status, description, location, facility, occurredAt, staff, internalNote, visibility }) {
+  return db.entities.ShipmentEvent.create({
     shipment_id: shipment.id,
     tracking_number: shipment.tracking_number,
     status,
@@ -92,27 +102,27 @@ async function createEvent(base44, { shipment, status, description, location, fa
   });
 }
 
-async function getDriverForUser(base44, user) {
+async function getDriverForUser(db, user) {
   const email = (user.email || "").toLowerCase();
-  const drivers = asArray(await base44.entities.Driver.filter({ user_email: email }, { limit: 1 }));
+  const drivers = asArray(await db.entities.Driver.filter({ user_email: email }, { limit: 1 }));
   return drivers[0] ?? null;
 }
 
 export const opsOverview = createServerFn({ method: "POST" })
   .middleware([requireUser])
   .handler(async ({ context }) => {
-    const base44 = context.getBase44().asServiceRole;
+    const db = context.getDb();
     const staff = assertStaff(context.user);
 
     const today = new Date().toISOString().slice(0, 10);
     const [statusAggregate, delayed, recentEventsRaw, ticketsRaw] = await Promise.all([
-      base44.entities.Shipment.aggregate({ query: {}, groupBy: "status" }),
-      base44.entities.Shipment.count({
+      db.entities.Shipment.aggregate({ query: {}, groupBy: "status" }),
+      db.entities.Shipment.count({
         estimated_delivery: { $lt: today },
         status: { $nin: ["delivered", "cancelled", "returned"] },
       }),
-      base44.entities.ShipmentEvent.list("-occurred_at", 8),
-      base44.entities.SupportTicket.filter({ status: "new" }, { limit: 5 }),
+      db.entities.ShipmentEvent.list("-occurred_at", 8),
+      db.entities.SupportTicket.filter({ status: "new" }, { limit: 5 }),
     ]);
 
     const byStatus = (statusAggregate?.rows ?? []).map((row) => ({ status: row.status, count: row.count ?? 0 }));
@@ -121,11 +131,11 @@ export const opsOverview = createServerFn({ method: "POST" })
     const recentEvents = asArray(recentEventsRaw);
     const tickets = asArray(ticketsRaw);
 
-    const driver = staff.staff_role === "driver" && !isAdmin(staff) ? await getDriverForUser(base44, staff) : null;
+    const driver = staff.staff_role === "driver" && !isAdmin(staff) ? await getDriverForUser(db, staff) : null;
     let assigned = null;
     if (driver) {
       assigned = asArray(
-        await base44.entities.Shipment.filter(
+        await db.entities.Shipment.filter(
           { assigned_driver_id: driver.id, status: { $nin: ["delivered", "cancelled", "returned"] } },
           { sort: "-created_date", limit: 20 },
         ),
@@ -174,7 +184,7 @@ export const opsListShipments = createServerFn({ method: "POST" })
     }),
   )
   .handler(async ({ data, context }) => {
-    const base44 = context.getBase44().asServiceRole;
+    const db = context.getDb();
     const staff = assertStaff(context.user);
 
     const query = {};
@@ -197,11 +207,11 @@ export const opsListShipments = createServerFn({ method: "POST" })
     }
 
     if (staff.staff_role === "driver" && !isAdmin(staff)) {
-      const driver = await getDriverForUser(base44, staff);
+      const driver = await getDriverForUser(db, staff);
       query.assigned_driver_id = driver?.id ?? "__none__";
     }
 
-    const page = await base44.entities.Shipment.filter(query, {
+    const page = await db.entities.Shipment.filter(query, {
       sort: "-created_date",
       limit: 25,
       ...(data.cursor ? { cursor: data.cursor } : {}),
@@ -218,15 +228,15 @@ export const opsGetShipment = createServerFn({ method: "POST" })
   .middleware([requireUser])
   .validator(z.object({ id: z.string().min(1).max(64) }))
   .handler(async ({ data, context }) => {
-    const base44 = context.getBase44().asServiceRole;
+    const db = context.getDb();
     const staff = assertStaff(context.user);
-    const shipment = await base44.entities.Shipment.get(data.id).catch(() => null);
+    const shipment = await db.entities.Shipment.get(data.id).catch(() => null);
     if (!shipment) return { found: false };
 
     const [eventsRaw, facilitiesRaw, driversRaw] = await Promise.all([
-      base44.entities.ShipmentEvent.filter({ shipment_id: shipment.id }, { sort: "occurred_at" }),
-      base44.entities.Facility.list("name", 100),
-      base44.entities.Driver.list("full_name", 100),
+      db.entities.ShipmentEvent.filter({ shipment_id: shipment.id }, { sort: "occurred_at" }),
+      db.entities.Facility.list("name", 100),
+      db.entities.Driver.list("full_name", 100),
     ]);
     const events = asArray(eventsRaw);
     const facilities = asArray(facilitiesRaw);
@@ -250,21 +260,21 @@ export const opsCreateShipment = createServerFn({ method: "POST" })
   .middleware([requireUser])
   .validator(z.object({ data: z.record(z.string(), z.any()) }))
   .handler(async ({ data, context }) => {
-    const base44 = context.getBase44().asServiceRole;
+    const db = context.getDb();
     const staff = assertStaff(context.user);
     if (staff.staff_role === "driver" && !isAdmin(staff)) {
       throw Object.assign(new Error("Forbidden"), { status: 403 });
     }
 
-    const settings = asArray(await base44.entities.AppSettings.list("-created_date", 1))[0];
+    const settings = asArray(await db.entities.AppSettings.list("-created_date", 1))[0];
     const payload = pickShipment(data.data);
     if (!payload.recipient_name) throw Object.assign(new Error("Recipient name is required"), { status: 400 });
 
     const now = new Date().toISOString();
-    const trackingNumber = await generateTrackingNumber(base44, settings?.tracking_prefix || "NB");
+    const trackingNumber = await generateTrackingNumber(db, settings?.tracking_prefix || "NB");
     const status = STATUS_VALUES.includes(data.data.status) ? data.data.status : "created";
 
-    const shipment = await base44.entities.Shipment.create({
+    const shipment = await db.entities.Shipment.create({
       ...payload,
       tracking_number: trackingNumber,
       status,
@@ -274,7 +284,7 @@ export const opsCreateShipment = createServerFn({ method: "POST" })
       is_demo: false,
     });
 
-    await createEvent(base44, {
+    await createEvent(db, {
       shipment,
       status,
       description: "",
@@ -284,7 +294,7 @@ export const opsCreateShipment = createServerFn({ method: "POST" })
       visibility: "customer",
     });
 
-    await logAudit(base44, {
+    await logAudit(db, {
       actor: staff,
       action: "shipment.create",
       entityType: "Shipment",
@@ -294,7 +304,7 @@ export const opsCreateShipment = createServerFn({ method: "POST" })
     });
 
     await notifyCustomer(
-      base44,
+      db,
       shipment,
       `Shipment ${trackingNumber} created`,
       `Your shipment to ${shipment.destination_city || "its destination"} has been created and is awaiting collection.`,
@@ -307,27 +317,27 @@ export const opsUpdateShipment = createServerFn({ method: "POST" })
   .middleware([requireUser])
   .validator(z.object({ id: z.string().min(1).max(64), patch: z.record(z.string(), z.any()) }))
   .handler(async ({ data, context }) => {
-    const base44 = context.getBase44().asServiceRole;
+    const db = context.getDb();
     const staff = assertStaff(context.user);
-    const shipment = await base44.entities.Shipment.get(data.id).catch(() => null);
+    const shipment = await db.entities.Shipment.get(data.id).catch(() => null);
     if (!shipment) throw Object.assign(new Error("Shipment not found"), { status: 404 });
 
     const patch = pickShipment(data.patch);
 
     if (patch.assigned_driver_id) {
-      const driver = await base44.entities.Driver.get(patch.assigned_driver_id).catch(() => null);
+      const driver = await db.entities.Driver.get(patch.assigned_driver_id).catch(() => null);
       patch.assigned_driver_name = driver?.full_name ?? "";
     }
     if (patch.current_facility_id) {
-      const facility = await base44.entities.Facility.get(patch.current_facility_id).catch(() => null);
+      const facility = await db.entities.Facility.get(patch.current_facility_id).catch(() => null);
       patch.current_facility_name = facility?.name ?? "";
     }
     if (patch.destination_facility_id) {
-      const facility = await base44.entities.Facility.get(patch.destination_facility_id).catch(() => null);
+      const facility = await db.entities.Facility.get(patch.destination_facility_id).catch(() => null);
       patch.destination_facility_name = facility?.name ?? "";
     }
     if (patch.origin_facility_id) {
-      const facility = await base44.entities.Facility.get(patch.origin_facility_id).catch(() => null);
+      const facility = await db.entities.Facility.get(patch.origin_facility_id).catch(() => null);
       patch.origin_facility_name = facility?.name ?? "";
     }
 
@@ -336,7 +346,7 @@ export const opsUpdateShipment = createServerFn({ method: "POST" })
       const now = new Date().toISOString();
       patch.last_update_at = now;
       if (patch.status === "delivered") patch.delivered_at = now;
-      await createEvent(base44, {
+      await createEvent(db, {
         shipment,
         status: patch.status,
         description: "",
@@ -346,16 +356,16 @@ export const opsUpdateShipment = createServerFn({ method: "POST" })
         visibility: "customer",
       });
       await notifyCustomer(
-        base44,
+        db,
         shipment,
         `Shipment ${shipment.tracking_number} updated`,
         `New status: ${findStatus(patch.status)?.en ?? patch.status}.`,
       );
     }
 
-    const updated = await base44.entities.Shipment.update(data.id, patch);
+    const updated = await db.entities.Shipment.update(data.id, patch);
 
-    await logAudit(base44, {
+    await logAudit(db, {
       actor: staff,
       action: "shipment.update",
       entityType: "Shipment",
@@ -381,16 +391,16 @@ export const opsAddMovement = createServerFn({ method: "POST" })
     }),
   )
   .handler(async ({ data, context }) => {
-    const base44 = context.getBase44().asServiceRole;
+    const db = context.getDb();
     const staff = assertStaff(context.user);
     if (!STATUS_VALUES.includes(data.status)) throw Object.assign(new Error("Unknown status"), { status: 400 });
 
-    const shipment = await base44.entities.Shipment.get(data.shipment_id).catch(() => null);
+    const shipment = await db.entities.Shipment.get(data.shipment_id).catch(() => null);
     if (!shipment) throw Object.assign(new Error("Shipment not found"), { status: 404 });
 
     const driverOnly = staff.staff_role === "driver" && !isAdmin(staff);
     if (driverOnly) {
-      const driver = await getDriverForUser(base44, staff);
+      const driver = await getDriverForUser(db, staff);
       if (!driver || shipment.assigned_driver_id !== driver.id) {
         throw Object.assign(new Error("Forbidden"), { status: 403 });
       }
@@ -400,12 +410,12 @@ export const opsAddMovement = createServerFn({ method: "POST" })
     }
 
     const facility = data.facility_id
-      ? await base44.entities.Facility.get(data.facility_id).catch(() => null)
+      ? await db.entities.Facility.get(data.facility_id).catch(() => null)
       : null;
     const occurredAt = data.occurred_at ? new Date(data.occurred_at).toISOString() : new Date().toISOString();
     const location = data.location || facilityLabel(facility) || shipment.last_location || "";
 
-    const event = await createEvent(base44, {
+    const event = await createEvent(db, {
       shipment,
       status: data.status,
       description: data.description,
@@ -426,9 +436,9 @@ export const opsAddMovement = createServerFn({ method: "POST" })
     if (data.status === "customs_clearance") patch.customs_status = "in_clearance";
     if (data.status === "customs_issue") patch.customs_status = "held";
 
-    await base44.entities.Shipment.update(shipment.id, patch);
+    await db.entities.Shipment.update(shipment.id, patch);
 
-    await logAudit(base44, {
+    await logAudit(db, {
       actor: staff,
       action: "shipment.movement",
       entityType: "Shipment",
@@ -438,7 +448,7 @@ export const opsAddMovement = createServerFn({ method: "POST" })
     });
 
     await notifyCustomer(
-      base44,
+      db,
       shipment,
       `${shipment.tracking_number} — ${findStatus(data.status)?.en ?? data.status}`,
       location ? `Location: ${location}.` : "Your shipment has a new update.",
@@ -451,14 +461,14 @@ export const opsDeleteShipment = createServerFn({ method: "POST" })
   .middleware([requireUser])
   .validator(z.object({ id: z.string().min(1).max(64) }))
   .handler(async ({ data, context }) => {
-    const base44 = context.getBase44().asServiceRole;
+    const db = context.getDb();
     const staff = assertAdmin(context.user);
-    const shipment = await base44.entities.Shipment.get(data.id).catch(() => null);
+    const shipment = await db.entities.Shipment.get(data.id).catch(() => null);
     if (!shipment) return { deleted: false };
 
-    await base44.entities.ShipmentEvent.deleteMany({ shipment_id: data.id });
-    await base44.entities.Shipment.delete(data.id);
-    await logAudit(base44, {
+    await db.entities.ShipmentEvent.deleteMany({ shipment_id: data.id });
+    await db.entities.Shipment.delete(data.id);
+    await logAudit(db, {
       actor: staff,
       action: "shipment.delete",
       entityType: "Shipment",
@@ -474,8 +484,8 @@ export const opsListFacilities = createServerFn({ method: "POST" })
   .middleware([requireUser])
   .handler(async ({ context }) => {
     assertStaff(context.user);
-    const base44 = context.getBase44().asServiceRole;
-    const facilities = asArray(await base44.entities.Facility.list("name", 200));
+    const db = context.getDb();
+    const facilities = asArray(await db.entities.Facility.list("name", 200));
     return { items: facilities };
   });
 
@@ -483,7 +493,7 @@ export const opsSaveFacility = createServerFn({ method: "POST" })
   .middleware([requireUser])
   .validator(z.object({ id: z.string().max(64).optional(), data: z.record(z.string(), z.any()) }))
   .handler(async ({ data, context }) => {
-    const base44 = context.getBase44().asServiceRole;
+    const db = context.getDb();
     const staff = assertAdmin(context.user);
     const payload = {
       name: String(data.data.name ?? "").slice(0, 120),
@@ -501,10 +511,10 @@ export const opsSaveFacility = createServerFn({ method: "POST" })
     if (!payload.name) throw Object.assign(new Error("Facility name is required"), { status: 400 });
 
     const saved = data.id
-      ? await base44.entities.Facility.update(data.id, payload)
-      : await base44.entities.Facility.create(payload);
+      ? await db.entities.Facility.update(data.id, payload)
+      : await db.entities.Facility.create(payload);
 
-    await logAudit(base44, {
+    await logAudit(db, {
       actor: staff,
       action: data.id ? "facility.update" : "facility.create",
       entityType: "Facility",
@@ -518,10 +528,10 @@ export const opsDeleteFacility = createServerFn({ method: "POST" })
   .middleware([requireUser])
   .validator(z.object({ id: z.string().min(1).max(64) }))
   .handler(async ({ data, context }) => {
-    const base44 = context.getBase44().asServiceRole;
+    const db = context.getDb();
     const staff = assertAdmin(context.user);
-    await base44.entities.Facility.delete(data.id);
-    await logAudit(base44, {
+    await db.entities.Facility.delete(data.id);
+    await logAudit(db, {
       actor: staff,
       action: "facility.delete",
       entityType: "Facility",
@@ -537,8 +547,8 @@ export const opsListDrivers = createServerFn({ method: "POST" })
   .middleware([requireUser])
   .handler(async ({ context }) => {
     assertStaff(context.user);
-    const base44 = context.getBase44().asServiceRole;
-    const drivers = asArray(await base44.entities.Driver.list("full_name", 200));
+    const db = context.getDb();
+    const drivers = asArray(await db.entities.Driver.list("full_name", 200));
     return { items: drivers };
   });
 
@@ -546,7 +556,7 @@ export const opsSaveDriver = createServerFn({ method: "POST" })
   .middleware([requireUser])
   .validator(z.object({ id: z.string().max(64).optional(), data: z.record(z.string(), z.any()) }))
   .handler(async ({ data, context }) => {
-    const base44 = context.getBase44().asServiceRole;
+    const db = context.getDb();
     const staff = assertStaff(context.user);
     if (staff.staff_role === "driver" && !isAdmin(staff)) {
       throw Object.assign(new Error("Forbidden"), { status: 403 });
@@ -568,10 +578,10 @@ export const opsSaveDriver = createServerFn({ method: "POST" })
     if (!payload.full_name) throw Object.assign(new Error("Driver name is required"), { status: 400 });
 
     const saved = data.id
-      ? await base44.entities.Driver.update(data.id, payload)
-      : await base44.entities.Driver.create(payload);
+      ? await db.entities.Driver.update(data.id, payload)
+      : await db.entities.Driver.create(payload);
 
-    await logAudit(base44, {
+    await logAudit(db, {
       actor: staff,
       action: data.id ? "driver.update" : "driver.create",
       entityType: "Driver",
@@ -585,10 +595,10 @@ export const opsDeleteDriver = createServerFn({ method: "POST" })
   .middleware([requireUser])
   .validator(z.object({ id: z.string().min(1).max(64) }))
   .handler(async ({ data, context }) => {
-    const base44 = context.getBase44().asServiceRole;
+    const db = context.getDb();
     const staff = assertAdmin(context.user);
-    await base44.entities.Driver.delete(data.id);
-    await logAudit(base44, {
+    await db.entities.Driver.delete(data.id);
+    await logAudit(db, {
       actor: staff,
       action: "driver.delete",
       entityType: "Driver",
@@ -604,9 +614,9 @@ export const opsListCustomers = createServerFn({ method: "POST" })
   .middleware([requireUser])
   .handler(async ({ context }) => {
     assertStaff(context.user);
-    const base44 = context.getBase44().asServiceRole;
-    const customers = asArray(await base44.entities.Customer.list("-created_date", 200));
-    const tickets = asArray(await base44.entities.SupportTicket.list("-created_date", 40));
+    const db = context.getDb();
+    const customers = asArray(await db.entities.Customer.list("-created_date", 200));
+    const tickets = asArray(await db.entities.SupportTicket.list("-created_date", 40));
     return { items: customers, tickets };
   });
 
@@ -614,7 +624,7 @@ export const opsSaveCustomer = createServerFn({ method: "POST" })
   .middleware([requireUser])
   .validator(z.object({ id: z.string().max(64).optional(), data: z.record(z.string(), z.any()) }))
   .handler(async ({ data, context }) => {
-    const base44 = context.getBase44().asServiceRole;
+    const db = context.getDb();
     const staff = assertStaff(context.user);
     const payload = {
       name: String(data.data.name ?? "").slice(0, 120),
@@ -630,10 +640,10 @@ export const opsSaveCustomer = createServerFn({ method: "POST" })
     if (!payload.name) throw Object.assign(new Error("Customer name is required"), { status: 400 });
 
     const saved = data.id
-      ? await base44.entities.Customer.update(data.id, payload)
-      : await base44.entities.Customer.create(payload);
+      ? await db.entities.Customer.update(data.id, payload)
+      : await db.entities.Customer.create(payload);
 
-    await logAudit(base44, {
+    await logAudit(db, {
       actor: staff,
       action: data.id ? "customer.update" : "customer.create",
       entityType: "Customer",
@@ -647,10 +657,10 @@ export const opsDeleteCustomer = createServerFn({ method: "POST" })
   .middleware([requireUser])
   .validator(z.object({ id: z.string().min(1).max(64) }))
   .handler(async ({ data, context }) => {
-    const base44 = context.getBase44().asServiceRole;
+    const db = context.getDb();
     const staff = assertAdmin(context.user);
-    await base44.entities.Customer.delete(data.id);
-    await logAudit(base44, {
+    await db.entities.Customer.delete(data.id);
+    await logAudit(db, {
       actor: staff,
       action: "customer.delete",
       entityType: "Customer",
@@ -670,13 +680,13 @@ export const opsUpdateTicket = createServerFn({ method: "POST" })
     }),
   )
   .handler(async ({ data, context }) => {
-    const base44 = context.getBase44().asServiceRole;
+    const db = context.getDb();
     const staff = assertStaff(context.user);
     const patch = {};
     if (data.status) patch.status = data.status;
     if (data.admin_reply !== undefined) patch.admin_reply = data.admin_reply;
-    const updated = await base44.entities.SupportTicket.update(data.id, patch);
-    await logAudit(base44, {
+    const updated = await db.entities.SupportTicket.update(data.id, patch);
+    await logAudit(db, {
       actor: staff,
       action: "ticket.update",
       entityType: "SupportTicket",
@@ -691,14 +701,14 @@ export const opsUpdateTicket = createServerFn({ method: "POST" })
 export const opsReports = createServerFn({ method: "POST" })
   .middleware([requireUser])
   .handler(async ({ context }) => {
-    const base44 = context.getBase44().asServiceRole;
+    const db = context.getDb();
     assertStaff(context.user);
 
     const [statusAggregate, serviceAggregate, destinationAggregate, monthly] = await Promise.all([
-      base44.entities.Shipment.aggregate({ query: {}, groupBy: "status" }),
-      base44.entities.Shipment.aggregate({ query: {}, groupBy: "service_type" }),
-      base44.entities.Shipment.aggregate({ query: {}, groupBy: "destination_city" }),
-      base44.entities.Shipment.aggregate({ query: {}, dateBucket: { field: "created_date", unit: "month" } }),
+      db.entities.Shipment.aggregate({ query: {}, groupBy: "status" }),
+      db.entities.Shipment.aggregate({ query: {}, groupBy: "service_type" }),
+      db.entities.Shipment.aggregate({ query: {}, groupBy: "destination_city" }),
+      db.entities.Shipment.aggregate({ query: {}, dateBucket: { field: "created_date", unit: "month" } }),
     ]);
 
     const byStatus = (statusAggregate?.rows ?? []).map((row) => ({ key: row.status, count: row.count ?? 0 }));
@@ -728,8 +738,8 @@ export const opsListEmployees = createServerFn({ method: "POST" })
   .middleware([requireUser])
   .handler(async ({ context }) => {
     assertAdmin(context.user);
-    const base44 = context.getBase44().asServiceRole;
-    const users = asArray(await base44.entities.User.list());
+    const db = context.getDb();
+    const users = asArray(await db.entities.User.list("-created_date", 500));
     return {
       items: users.map((user) => ({
         id: user.id,
@@ -752,16 +762,16 @@ export const opsSetUserRole = createServerFn({ method: "POST" })
     }),
   )
   .handler(async ({ data, context }) => {
-    const base44 = context.getBase44().asServiceRole;
+    const db = context.getDb();
     const staff = assertAdmin(context.user);
     if (data.user_id === context.user.id && data.role !== "admin") {
       throw Object.assign(new Error("You cannot remove your own administrator access"), { status: 400 });
     }
-    const updated = await base44.entities.User.update(data.user_id, {
+    const updated = await db.entities.User.update(data.user_id, {
       role: data.role,
       staff_role: data.staff_role,
     });
-    await logAudit(base44, {
+    await logAudit(db, {
       actor: staff,
       action: "user.role",
       entityType: "User",
@@ -777,25 +787,23 @@ export const opsInviteEmployee = createServerFn({ method: "POST" })
     z.object({
       email: z.string().trim().email().max(160),
       staff_role: z.enum(["none", "operations", "driver"]),
+      full_name: z.string().trim().max(120).optional().default(""),
     }),
   )
   .handler(async ({ data, context }) => {
-    const base44 = context.getBase44().asServiceRole;
+    const db = context.getDb();
     const staff = assertAdmin(context.user);
     const email = data.email.toLowerCase();
-    const invited = await base44.users.inviteUser(email, "user");
-    const invitedId = invited?.id ?? invited?.user?.id;
-    if (invitedId) {
-      await base44.entities.User.update(invitedId, { staff_role: data.staff_role });
-    }
-    await logAudit(base44, {
+    const { inviteUser } = await import("@/lib/server/invite.server");
+    const result = await inviteUser({ email, fullName: data.full_name, staffRole: data.staff_role, origin: siteOrigin() });
+    await logAudit(db, {
       actor: staff,
       action: "user.invite",
       entityType: "User",
-      entityId: invitedId ?? "",
-      summary: `Invited ${email} as ${data.staff_role}`,
+      entityId: result.userId ?? "",
+      summary: result.existing ? `Set ${email} to ${data.staff_role}` : `Invited ${email} as ${data.staff_role}`,
     });
-    return { ok: true, roleAssigned: Boolean(invitedId) };
+    return { ok: true, roleAssigned: Boolean(result.userId), existing: result.existing, inviteLink: result.link ?? null };
   });
 
 // ---- Settings ----
@@ -804,8 +812,8 @@ export const opsGetSettings = createServerFn({ method: "POST" })
   .middleware([requireUser])
   .handler(async ({ context }) => {
     assertStaff(context.user);
-    const base44 = context.getBase44().asServiceRole;
-    const record = asArray(await base44.entities.AppSettings.list("-created_date", 1))[0] ?? null;
+    const db = context.getDb();
+    const record = asArray(await db.entities.AppSettings.list("-created_date", 1))[0] ?? null;
     return { settings: record, isAdmin: isAdmin(context.user) };
   });
 
@@ -813,9 +821,9 @@ export const opsSaveSettings = createServerFn({ method: "POST" })
   .middleware([requireUser])
   .validator(z.object({ data: z.record(z.string(), z.any()) }))
   .handler(async ({ data, context }) => {
-    const base44 = context.getBase44().asServiceRole;
+    const db = context.getDb();
     const staff = assertAdmin(context.user);
-    const existing = asArray(await base44.entities.AppSettings.list("-created_date", 1))[0];
+    const existing = asArray(await db.entities.AppSettings.list("-created_date", 1))[0];
     const payload = {
       company_name: String(data.data.company_name ?? "").slice(0, 120),
       support_email: String(data.data.support_email ?? "").slice(0, 160),
@@ -840,10 +848,10 @@ export const opsSaveSettings = createServerFn({ method: "POST" })
       },
     };
     const saved = existing
-      ? await base44.entities.AppSettings.update(existing.id, payload)
-      : await base44.entities.AppSettings.create(payload);
+      ? await db.entities.AppSettings.update(existing.id, payload)
+      : await db.entities.AppSettings.create(payload);
 
-    await logAudit(base44, {
+    await logAudit(db, {
       actor: staff,
       action: "settings.update",
       entityType: "AppSettings",

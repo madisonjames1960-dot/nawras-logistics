@@ -1,28 +1,42 @@
 import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createContext, useContext, useMemo } from "react";
-import { base44 } from "@/api/base44Client";
+import { createContext, useContext, useEffect, useMemo } from "react";
+import { getSupabase } from "@/lib/supabaseClient";
+import { getMe } from "@/lib/portal-fns";
 import { currentUrl } from "@/lib/authReturnTo";
+
+function isUnauthorized(err) {
+  return err?.status === 401 || err?.code === "UNAUTHORIZED" || /unauthori[sz]ed/i.test(err?.message ?? "");
+}
 
 /**
  * The visitor, resolved once per page load and cached in the router's QueryClient:
  * the login gate (src/components/auth/AuthGate.jsx) reads it with
  * `context.queryClient.ensureQueryData(authQuery)`, components with `useAuth()`.
- * Resolves to `{ user, error }`: an anonymous visitor (no token, or a 401/403) is `{ user: null, error: null }`.
- * Anything else, an outage (429, 503) or a request that never got an answer, rejects instead,
- * so it is never cached as "signed out" and the next read asks again.
+ * Resolves to `{ user, error }`. A visitor with no Supabase session is `{ user: null, error: null }`;
+ * one who still has to enter their two-step code gets `error.type === "mfa_required"`.
+ * A real outage rejects instead, so it is never cached as "signed out".
  */
 export const authQuery = queryOptions({
   queryKey: ["auth", "me"],
   queryFn: async () => {
-    // No token means no session; /me could only answer 401.
-    if (!base44.auth.hasToken()) return { user: null, error: null };
+    if (typeof window === "undefined") return { user: null, error: null };
+    let supabase;
     try {
-      return { user: await base44.auth.me(), error: null };
+      supabase = getSupabase();
+    } catch {
+      return { user: null, error: null };
+    }
+    const { data } = await supabase.auth.getSession();
+    if (!data.session) return { user: null, error: null };
+
+    const { data: aal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+    if (aal?.nextLevel === "aal2" && aal?.currentLevel !== "aal2") {
+      return { user: null, error: { type: "mfa_required", message: "Enter your two-step code" } };
+    }
+    try {
+      return { user: await getMe(), error: null };
     } catch (err) {
-      if (err?.data?.extra_data?.reason === "user_not_registered") {
-        return { user: null, error: { type: "user_not_registered", message: "Not registered" } };
-      }
-      if (err?.status === 401 || err?.status === 403) return { user: null, error: null };
+      if (isUnauthorized(err)) return { user: null, error: null };
       throw err;
     }
   },
@@ -41,6 +55,22 @@ export function AuthProvider({ children }) {
   const queryClient = useQueryClient();
   const { data, error, isPending } = useQuery(authQuery);
 
+  // Keep the cached visitor in step with sign-ins and sign-outs (also in other tabs).
+  useEffect(() => {
+    let supabase;
+    try {
+      supabase = getSupabase();
+    } catch {
+      return undefined;
+    }
+    const { data: sub } = supabase.auth.onAuthStateChange((event) => {
+      if (["SIGNED_IN", "SIGNED_OUT", "USER_UPDATED", "MFA_CHALLENGE_VERIFIED"].includes(event)) {
+        queryClient.invalidateQueries({ queryKey: authQuery.queryKey });
+      }
+    });
+    return () => sub.subscription.unsubscribe();
+  }, [queryClient]);
+
   const value = useMemo(
     () => ({
       user: data?.user ?? null,
@@ -48,14 +78,18 @@ export function AuthProvider({ children }) {
       isLoadingAuth: isPending,
       authError: data?.error ?? (error ? { type: "unknown", message: error.message ?? "Failed to load session" } : null),
       refresh: () => queryClient.fetchQuery({ ...authQuery, staleTime: 0 }),
-      logout: () => {
+      logout: async () => {
         queryClient.setQueryData(authQuery.queryKey, { user: null, error: null });
-        base44.auth.logout(window.location.origin);
+        try {
+          await getSupabase().auth.signOut();
+        } catch {
+          // already signed out
+        }
+        window.location.assign("/");
       },
-      // Full-page sign-in: /login with the current page as the way back. A hard
-      // navigation on purpose — on an app served behind the platform login the
-      // platform answers /login itself; an app with its own auth pages serves its /login route.
-      navigateToLogin: () => base44.auth.redirectToLogin(currentUrl()),
+      navigateToLogin: () => {
+        window.location.assign(`/login?returnTo=${encodeURIComponent(currentUrl())}`);
+      },
     }),
     [data, error, isPending, queryClient],
   );

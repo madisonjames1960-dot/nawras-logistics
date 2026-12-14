@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { Check, Loader2 } from "lucide-react";
-import { base44 } from "@/api/base44Client";
 import { submitEnquiry } from "@/lib/server-fns";
+import { portalListTickets } from "@/lib/portal-fns";
 import { useI18n } from "@/lib/i18n";
 import { useAuth } from "@/lib/AuthContext";
 import { formatDateTime } from "@/lib/format";
@@ -22,7 +22,7 @@ function SupportPage() {
   const [state, setState] = useState("idle");
   const [tickets, setTickets] = useState([]);
 
-  const load = () => base44.entities.SupportTicket.list("-created_date", 20).then(setTickets);
+  const load = () => portalListTickets().then(setTickets).catch(() => {});
 
   useEffect(() => {
     load();

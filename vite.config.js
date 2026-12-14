@@ -1,48 +1,41 @@
 import { readFileSync } from "node:fs";
-import base44 from "@base44/vite-plugin";
-import { cloudflare } from "@cloudflare/vite-plugin";
+import { fileURLToPath } from "node:url";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import react from "@vitejs/plugin-react";
-import { defineConfig } from "vite";
+import { nitro } from "nitro/vite";
+import { defineConfig, loadEnv } from "vite";
 
-// Every runtime dependency is bundled at startup, for the browser and the SSR worker: one first imported
-// mid-session makes Vite re-bundle, and a page rendered meanwhile on the server loads a second React.
-// Not listed: React itself, the TanStack Start/Router framework (its plugin bundles it) and build-time plugins.
-const NOT_PREBUNDLED = new Set(["react", "react-dom", "@base44/vite-plugin", "@tanstack/react-start", "@tanstack/react-router", "@tanstack/react-router-ssr-query", "tailwindcss-animate"]);
+// Every runtime dependency is bundled at startup, so a page rendered during dev never loads a second React.
+const NOT_PREBUNDLED = new Set(["react", "react-dom", "@tanstack/react-start", "@tanstack/react-router", "@tanstack/react-router-ssr-query", "tailwindcss-animate", "nitro"]);
 const { dependencies } = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8"));
-// The SDK's realtime transports: not direct dependencies, but app code importing one would otherwise be a new one.
-const SDK_TRANSPORTS = ["partysocket", "socket.io-client"];
-const PREBUNDLE = [...Object.keys(dependencies).filter((name) => !NOT_PREBUNDLED.has(name)), ...SDK_TRANSPORTS];
-// In dev the browser otherwise fetches the router as ~100 separate files after the load event, delaying hydration
-// by seconds behind the preview proxy. Browser only, and every browser entry point of the router, so one copy loads
-// (templates/tests/tanstack-dev-router checks it).
-const BROWSER_PREBUNDLE = [
-  "@tanstack/react-router", "@tanstack/react-router/ssr/client", "@tanstack/router-core", "@tanstack/router-core/isServer",
-  "@tanstack/router-core/ssr/client",
-  "@tanstack/router-core/scroll-restoration-script", "@tanstack/history", "@tanstack/start-fn-stubs",
-  "seroval", "seroval-plugins/web", "cookie-es",
-];
+const PREBUNDLE = Object.keys(dependencies).filter((name) => !NOT_PREBUNDLED.has(name));
 
-export default defineConfig({
-  optimizeDeps: { include: [...PREBUNDLE, ...BROWSER_PREBUNDLE] },
-  environments: {
-    ssr: {
-      optimizeDeps: { include: PREBUNDLE },
-      // Source maps for the Worker only, never served: they let Base44 point an error's stack at the app's own
-      // files. Without the sources, so the app's code isn't copied into them. The browser build gets none.
-      build: { sourcemap: true, rolldownOptions: { output: { sourcemapExcludeSources: true } } },
-    },
-  },
-  plugins: [
-    base44({
-      hmrNotifier: true,
-      navigationNotifier: true,
-      analyticsTracker: true,
-      visualEditAgent: true,
-    }),
-    // No inspector: a restarted dev server would race the old one for port 9229 and crash.
-    cloudflare({ viteEnvironment: { name: "ssr" }, inspectorPort: false }),
-    tanstackStart({ srcDirectory: "src" }),
-    react(),
-  ],
+export default defineConfig(({ mode }) => {
+  // Reads .env files and the host's environment (Vercel sets these at build time).
+  const env = { ...loadEnv(mode, process.cwd(), ""), ...process.env };
+  const first = (...names) => names.map((name) => env[name]).find(Boolean) ?? "";
+
+  // Public browser settings. The Supabase URL and anon key are safe to ship to the browser:
+  // every table is locked down, and all data goes through the server functions.
+  const publicConfig = {
+    supabaseUrl: first("VITE_SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_URL", "SUPABASE_URL"),
+    supabaseAnonKey: first(
+      "VITE_SUPABASE_ANON_KEY",
+      "NEXT_PUBLIC_SUPABASE_ANON_KEY",
+      "VITE_SUPABASE_PUBLISHABLE_KEY",
+      "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY",
+      "SUPABASE_ANON_KEY",
+      "SUPABASE_PUBLISHABLE_KEY",
+    ),
+    googleSignIn: first("VITE_ENABLE_GOOGLE_SIGNIN", "ENABLE_GOOGLE_SIGNIN") === "true",
+    emailConfirmation: first("VITE_REQUIRE_EMAIL_CONFIRMATION", "REQUIRE_EMAIL_CONFIRMATION") === "true",
+  };
+
+  return {
+    resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
+    define: { __PUBLIC_CONFIG__: JSON.stringify(publicConfig) },
+    optimizeDeps: { include: PREBUNDLE },
+    environments: { ssr: { optimizeDeps: { include: PREBUNDLE } } },
+    plugins: [tanstackStart({ srcDirectory: "src" }), nitro(), react()],
+  };
 });

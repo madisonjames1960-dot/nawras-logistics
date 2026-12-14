@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { base44 } from "@/api/base44Client";
+import { getSiteSettings } from "@/lib/portal-fns";
 import { defaultSettings } from "@/lib/content";
 
 // Company information shown across the public site. It is edited from the
@@ -9,9 +9,8 @@ export function useSiteSettings() {
 
   useEffect(() => {
     let active = true;
-    base44.entities.AppSettings.list("-created_date", 1)
-      .then((records) => {
-        const record = Array.isArray(records) ? records[0] : records?.items?.[0];
+    getSiteSettings()
+      .then((record) => {
         if (active && record) {
           setSettings({
             ...defaultSettings,

@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { Check, Loader2 } from "lucide-react";
-import { base44 } from "@/api/base44Client";
+import { updateMyProfile } from "@/lib/portal-fns";
+import { TwoStepCard } from "@/components/auth/TwoStepCard";
 import { useAuth } from "@/lib/AuthContext";
 import { useI18n } from "@/lib/i18n";
 
@@ -29,7 +30,7 @@ function ProfilePage() {
     event.preventDefault();
     setState("saving");
     try {
-      await base44.auth.updateMe(form);
+      await updateMyProfile({ data: form });
       await refresh();
       setState("saved");
     } catch (error) {
@@ -79,6 +80,8 @@ function ProfilePage() {
           {state === "error" ? <span className="text-[12px] font-semibold text-red-600">{t("dash.common.error")}</span> : null}
         </div>
       </form>
+
+      <TwoStepCard />
     </div>
   );
 }

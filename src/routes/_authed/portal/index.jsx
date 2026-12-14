@@ -2,8 +2,8 @@ import { useEffect, useState } from "react";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { Bell, Loader2, Package } from "lucide-react";
 import { StatusBadge } from "@/components/track/StatusBadge";
-import { base44 } from "@/api/base44Client";
 import { customerOverview } from "@/lib/server-fns";
+import { portalMarkNotificationsRead } from "@/lib/portal-fns";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 import { useAuth } from "@/lib/AuthContext";
@@ -30,10 +30,7 @@ function PortalHome() {
 
   const markAllRead = async () => {
     if (!user?.email) return;
-    await base44.entities.Notification.updateMany(
-      { user_email: user.email.toLowerCase(), is_read: false },
-      { $set: { is_read: true } },
-    );
+    await portalMarkNotificationsRead();
     load();
   };
 

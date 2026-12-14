@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
-import { Loader2, UserPlus } from "lucide-react";
+import { Copy, Loader2, UserPlus } from "lucide-react";
 import { PageHeader } from "@/components/ops/PageHeader";
 import { Field, inputClass, selectClass } from "@/components/ops/FormBits";
 import { opsInviteEmployee, opsListEmployees, opsSetUserRole } from "@/lib/ops-fns";
@@ -15,8 +15,10 @@ export const Route = createFileRoute("/_authed/ops/team")({
 function TeamPage() {
   const { t, lang } = useI18n();
   const [items, setItems] = useState(null);
-  const [invite, setInvite] = useState({ email: "", staff_role: "operations" });
+  const [invite, setInvite] = useState({ email: "", full_name: "", staff_role: "operations" });
   const [state, setState] = useState("idle");
+  const [result, setResult] = useState(null);
+  const [copied, setCopied] = useState(false);
   const [savingId, setSavingId] = useState(null);
 
   const load = () => opsListEmployees().then((res) => setItems(res.items));
@@ -45,12 +47,23 @@ function TeamPage() {
     event.preventDefault();
     setState("saving");
     try {
-      await opsInviteEmployee({ data: invite });
-      setInvite({ email: "", staff_role: "operations" });
+      const res = await opsInviteEmployee({ data: invite });
+      setResult({ ...res, email: invite.email });
+      setCopied(false);
+      setInvite({ email: "", full_name: "", staff_role: "operations" });
       setState("sent");
       await load();
-    } catch (error) {
+    } catch {
       setState("error");
+    }
+  };
+
+  const copyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(result.inviteLink);
+      setCopied(true);
+    } catch {
+      window.prompt("", result.inviteLink);
     }
   };
 
@@ -60,7 +73,15 @@ function TeamPage() {
 
       <form onSubmit={sendInvite} className="border border-border bg-white p-4">
         <div className="grid gap-3 sm:grid-cols-3">
-          <Field label={t("dash.team.email")} wide>
+          <Field label={t("dash.team.fullName")}>
+            <input
+              value={invite.full_name}
+              maxLength={120}
+              onChange={(event) => setInvite((prev) => ({ ...prev, full_name: event.target.value }))}
+              className={inputClass}
+            />
+          </Field>
+          <Field label={t("dash.team.email")}>
             <input
               required
               type="email"
@@ -93,9 +114,29 @@ function TeamPage() {
             {state === "saving" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <UserPlus className="h-3.5 w-3.5" />}
             {t("dash.team.invite")}
           </button>
-          {state === "sent" ? <span className="text-[11.5px] font-semibold text-emerald-700">{t("dash.team.invited")}</span> : null}
+          {state === "sent" && result?.existing ? (
+            <span className="text-[11.5px] font-semibold text-emerald-700">{t("dash.team.roleUpdated")}</span>
+          ) : null}
           {state === "error" ? <span className="text-[11.5px] font-semibold text-red-600">{t("dash.common.error")}</span> : null}
         </div>
+        {state === "sent" && result?.inviteLink ? (
+          <div className="mt-3 border border-emerald-200 bg-emerald-50 p-3">
+            <p className="text-[11.5px] font-semibold text-emerald-800">
+              {t("dash.team.linkReady")} {result.email}
+            </p>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <input readOnly value={result.inviteLink} dir="ltr" className={`${inputClass} min-w-0 flex-1 font-mono text-[11px]`} onFocus={(e) => e.target.select()} />
+              <button
+                type="button"
+                onClick={copyLink}
+                className="inline-flex items-center gap-1.5 border border-border bg-white px-3 py-2 text-[11.5px] font-semibold text-brand-navy hover:border-brand-navy"
+              >
+                <Copy className="h-3.5 w-3.5" />
+                {copied ? t("dash.shipments.copied") : t("dash.team.copyLink")}
+              </button>
+            </div>
+          </div>
+        ) : null}
         <p className="mt-2 text-[11px] text-muted-foreground">{t("dash.team.inviteNote")}</p>
       </form>
 

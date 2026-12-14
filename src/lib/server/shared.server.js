@@ -32,11 +32,11 @@ export function asArray(result) {
   return Array.isArray(result) ? result : result.items ?? [];
 }
 
-export async function generateTrackingNumber(base44, prefix = "NB") {
+export async function generateTrackingNumber(db, prefix = "NB") {
   const clean = (prefix || "NB").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 4) || "NB";
   for (let attempt = 0; attempt < 6; attempt += 1) {
     const candidate = `${clean}-${randomCode(8)}`;
-    const existing = await base44.entities.Shipment.filter({ tracking_number: candidate }, { limit: 1 });
+    const existing = await db.entities.Shipment.filter({ tracking_number: candidate }, { limit: 1 });
     if (!asArray(existing).length) return candidate;
   }
   return `${clean}-${randomCode(10)}`;
@@ -51,8 +51,8 @@ export function maskName(name) {
     .join(" ");
 }
 
-export async function logAudit(base44, { actor, action, entityType, entityId, summary, metadata }) {
-  await base44.entities.AuditLog.create({
+export async function logAudit(db, { actor, action, entityType, entityId, summary, metadata }) {
+  await db.entities.AuditLog.create({
     actor_email: actor?.email ?? "system",
     actor_name: actor?.full_name ?? "System",
     action,
@@ -63,10 +63,10 @@ export async function logAudit(base44, { actor, action, entityType, entityId, su
   });
 }
 
-export async function notifyCustomer(base44, shipment, title, body) {
+export async function notifyCustomer(db, shipment, title, body) {
   const email = (shipment?.customer_email || "").toLowerCase();
   if (!email) return;
-  await base44.entities.Notification.create({
+  await db.entities.Notification.create({
     user_email: email,
     shipment_id: shipment.id,
     tracking_number: shipment.tracking_number,

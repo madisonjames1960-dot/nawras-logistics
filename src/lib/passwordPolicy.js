@@ -1,6 +1,8 @@
-// The app's password rules, from login-info's password_policy (null when none apply). They mirror the
-// server's checks so the form can say what is missing; the server checks again on every password set.
-export function passwordRules(policy, password) {
+// The app's password rules. They mirror the server's checks (at least 8 characters)
+// so the form can say what is missing; the server checks again on every password set.
+export const DEFAULT_POLICY = { min_length: 8, max_length: 72 };
+
+export function passwordRules(policy = DEFAULT_POLICY, password = "") {
   if (!policy) return [];
   const chars = [...password];
   const rules = [{ code: "min_length", label: `At least ${policy.min_length} characters`, met: chars.length >= policy.min_length }];
