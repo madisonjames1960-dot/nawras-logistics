@@ -10,7 +10,7 @@ const EgyptMap = lazy(() => import("@/components/site/EgyptMap"));
 export const Route = createFileRoute("/_site/domestic")({
   head: () => ({
     meta: [
-      { title: "Domestic delivery across Egypt — Nilebridge Logistics" },
+      { title: "Domestic delivery across Egypt — Nawras Logistics" },
       { name: "description", content: "Door-to-door delivery across Egyptian governorates through our Cairo, Giza and Alexandria hubs." },
     ],
   }),

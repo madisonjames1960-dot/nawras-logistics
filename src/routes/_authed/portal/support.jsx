@@ -8,7 +8,7 @@ import { useAuth } from "@/lib/AuthContext";
 import { formatDateTime } from "@/lib/format";
 
 export const Route = createFileRoute("/_authed/portal/support")({
-  head: () => ({ meta: [{ title: "Support — Nilebridge" }] }),
+  head: () => ({ meta: [{ title: "Support — Nawras" }] }),
   component: SupportPage,
 });
 

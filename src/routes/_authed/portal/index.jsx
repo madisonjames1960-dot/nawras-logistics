@@ -9,7 +9,7 @@ import { useI18n } from "@/lib/i18n";
 import { useAuth } from "@/lib/AuthContext";
 
 export const Route = createFileRoute("/_authed/portal/")({
-  head: () => ({ meta: [{ title: "My shipments — Nilebridge" }] }),
+  head: () => ({ meta: [{ title: "My shipments — Nawras" }] }),
   component: PortalHome,
 });
 

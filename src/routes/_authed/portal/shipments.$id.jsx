@@ -6,7 +6,7 @@ import { customerShipment } from "@/lib/server-fns";
 import { useI18n } from "@/lib/i18n";
 
 export const Route = createFileRoute("/_authed/portal/shipments/$id")({
-  head: () => ({ meta: [{ title: "Shipment — Nilebridge" }] }),
+  head: () => ({ meta: [{ title: "Shipment — Nawras" }] }),
   component: PortalShipment,
 });
 

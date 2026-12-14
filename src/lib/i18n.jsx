@@ -6,7 +6,7 @@ export const LANGS = [
   { code: "ar", short: "ع", label: "العربية", dir: "rtl" },
 ];
 
-const STORAGE_KEY = "nilebridge-lang";
+const STORAGE_KEY = "nawras-lang";
 
 const en = {
   common: {

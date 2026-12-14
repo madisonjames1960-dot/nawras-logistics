@@ -10,8 +10,8 @@ import { images } from "@/lib/content";
 export const Route = createFileRoute("/_site/contact")({
   head: () => ({
     meta: [
-      { title: "Contact — Nilebridge Logistics" },
-      { name: "description", content: "Contact the Nilebridge team about a shipment, a quote or a claim." },
+      { title: "Contact — Nawras Logistics" },
+      { name: "description", content: "Contact the Nawras team about a shipment, a quote or a claim." },
     ],
   }),
   component: ContactPage,

@@ -11,7 +11,7 @@ import { useAuth } from "@/lib/AuthContext";
 import { createFileRoute } from "@tanstack/react-router";
 
 export const Route = createFileRoute("/_authed/ops/")({
-  head: () => ({ meta: [{ title: "Operations overview — Nilebridge" }] }),
+  head: () => ({ meta: [{ title: "Operations overview — Nawras" }] }),
   component: OpsOverview,
 });
 

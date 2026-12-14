@@ -8,7 +8,7 @@ import { formatDate } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 
 export const Route = createFileRoute("/_authed/ops/team")({
-  head: () => ({ meta: [{ title: "Team — Nilebridge Operations" }] }),
+  head: () => ({ meta: [{ title: "Team — Nawras Operations" }] }),
   component: TeamPage,
 });
 

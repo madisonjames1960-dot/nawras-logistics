@@ -9,7 +9,7 @@ import { formatMonth } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 
 export const Route = createFileRoute("/_authed/ops/reports")({
-  head: () => ({ meta: [{ title: "Reports — Nilebridge Operations" }] }),
+  head: () => ({ meta: [{ title: "Reports — Nawras Operations" }] }),
   component: ReportsPage,
 });
 

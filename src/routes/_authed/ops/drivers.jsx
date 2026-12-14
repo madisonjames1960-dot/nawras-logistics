@@ -9,7 +9,7 @@ import { useI18n } from "@/lib/i18n";
 import { useAuth } from "@/lib/AuthContext";
 
 export const Route = createFileRoute("/_authed/ops/drivers")({
-  head: () => ({ meta: [{ title: "Drivers — Nilebridge Operations" }] }),
+  head: () => ({ meta: [{ title: "Drivers — Nawras Operations" }] }),
   component: DriversPage,
 });
 

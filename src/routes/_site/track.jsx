@@ -12,8 +12,8 @@ export const Route = createFileRoute("/_site/track")({
   }),
   head: () => ({
     meta: [
-      { title: "Track a shipment — Nilebridge Logistics" },
-      { name: "description", content: "Track a Nilebridge shipment by tracking number and see every recorded movement." },
+      { title: "Track a shipment — Nawras Logistics" },
+      { name: "description", content: "Track a Nawras shipment by tracking number and see every recorded movement." },
     ],
   }),
   component: TrackPage,

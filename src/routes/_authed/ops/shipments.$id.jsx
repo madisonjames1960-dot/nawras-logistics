@@ -18,7 +18,7 @@ import { serviceTypes, shippingMethods } from "@/lib/content";
 import { useI18n } from "@/lib/i18n";
 
 export const Route = createFileRoute("/_authed/ops/shipments/$id")({
-  head: () => ({ meta: [{ title: "Shipment — Nilebridge Operations" }] }),
+  head: () => ({ meta: [{ title: "Shipment — Nawras Operations" }] }),
   component: ShipmentDetail,
 });
 

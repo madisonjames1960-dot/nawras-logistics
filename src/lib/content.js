@@ -3,8 +3,8 @@
 // for the company's own photography at any time.
 
 export const brand = {
-  name: "Nilebridge",
-  wordmark: "NILEBRIDGE",
+  name: "Nawras",
+  wordmark: "NAWRAS",
   suffix: "Logistics",
   trackingPrefix: "NB",
 };
@@ -91,7 +91,7 @@ export const egyptCities = [
 
 // Defaults used until the company fills in real details from the operations settings.
 export const defaultSettings = {
-  company_name: "Nilebridge Logistics",
+  company_name: "Nawras Logistics",
   support_email: "hello@nilebridge.co",
   support_phone: "+20 100 000 0000",
   whatsapp: "",

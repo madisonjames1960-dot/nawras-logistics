@@ -11,11 +11,11 @@ export const Route = createRootRoute({
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "Nilebridge Logistics — Domestic & International Shipping" },
+      { title: "Nawras Logistics — Domestic & International Shipping" },
       {
         name: "description",
         content:
-          "Domestic delivery across Egypt and international freight by air and sea. Book, ship and track your shipments with Nilebridge Logistics.",
+          "Domestic delivery across Egypt and international freight by air and sea. Book, ship and track your shipments with Nawras Logistics.",
       },
     ],
     links: [

@@ -7,7 +7,7 @@ import { useAuth } from "@/lib/AuthContext";
 import { useI18n } from "@/lib/i18n";
 
 export const Route = createFileRoute("/_authed/portal/profile")({
-  head: () => ({ meta: [{ title: "Profile — Nilebridge" }] }),
+  head: () => ({ meta: [{ title: "Profile — Nawras" }] }),
   component: ProfilePage,
 });
 

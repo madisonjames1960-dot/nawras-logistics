@@ -8,7 +8,7 @@ import { useI18n } from "@/lib/i18n";
 export const Route = createFileRoute("/_site/about")({
   head: () => ({
     meta: [
-      { title: "About — Nilebridge Logistics" },
+      { title: "About — Nawras Logistics" },
       { name: "description", content: "An Egyptian logistics company combining domestic delivery across Egypt with international freight forwarding." },
     ],
   }),

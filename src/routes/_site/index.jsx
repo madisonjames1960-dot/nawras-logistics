@@ -9,7 +9,7 @@ import { BusinessSection } from "@/components/home/BusinessSection";
 export const Route = createFileRoute("/_site/")({
   head: () => ({
     meta: [
-      { title: "Nilebridge Logistics — Domestic & International Shipping from Egypt" },
+      { title: "Nawras Logistics — Domestic & International Shipping from Egypt" },
       {
         name: "description",
         content:

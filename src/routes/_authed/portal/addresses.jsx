@@ -6,7 +6,7 @@ import { portalDeleteAddress, portalListAddresses, portalSaveAddress } from "@/l
 import { useI18n } from "@/lib/i18n";
 
 export const Route = createFileRoute("/_authed/portal/addresses")({
-  head: () => ({ meta: [{ title: "Saved addresses — Nilebridge" }] }),
+  head: () => ({ meta: [{ title: "Saved addresses — Nawras" }] }),
   component: AddressesPage,
 });
 
