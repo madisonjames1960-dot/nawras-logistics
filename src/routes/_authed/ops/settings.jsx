@@ -91,9 +91,6 @@ function SettingsPage() {
           <Field label={t("dash.settings.supportEmail")}>
             <input dir="ltr" type="email" value={form.support_email} onChange={update("support_email")} className={inputClass} />
           </Field>
-          <Field label={t("dash.settings.supportPhone")}>
-            <input dir="ltr" value={form.support_phone} onChange={update("support_phone")} className={inputClass} />
-          </Field>
           <Field label={t("dash.settings.whatsapp")}>
             <input dir="ltr" value={form.whatsapp} onChange={update("whatsapp")} className={inputClass} />
           </Field>

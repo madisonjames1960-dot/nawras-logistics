@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { ArrowUpRight, Clock, Mail, MapPin, Menu, Package, Phone, X } from "lucide-react";
+import { ArrowUpRight, Clock, Mail, MapPin, Menu, Package, X } from "lucide-react";
 import { Brand } from "@/components/Brand";
 import { LanguageToggle } from "@/components/site/LanguageToggle";
 import { navItems } from "@/lib/content";
@@ -161,10 +161,6 @@ export function SiteHeader() {
               </button>
             </div>
             <div className="mt-8 space-y-2 text-[12px] text-muted-foreground">
-              <p className="inline-flex items-center gap-2">
-                <Phone className="h-3.5 w-3.5 text-brand-orange" />
-                {settings.support_phone}
-              </p>
               <p className="inline-flex items-center gap-2">
                 <Mail className="h-3.5 w-3.5 text-brand-orange" />
                 {settings.support_email}

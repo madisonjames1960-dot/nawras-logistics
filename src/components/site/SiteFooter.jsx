@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { Clock, Facebook, Instagram, Linkedin, Mail, MapPin, Phone } from "lucide-react";
+import { Clock, Facebook, Instagram, Linkedin, Mail, MapPin } from "lucide-react";
 import { Brand } from "@/components/Brand";
 import { LanguageToggle } from "@/components/site/LanguageToggle";
 import { navItems, services } from "@/lib/content";
@@ -83,12 +83,6 @@ export function SiteFooter() {
               <li className="flex items-start gap-2.5">
                 <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-brand-orange" />
                 <span>{tr(settings.address)}</span>
-              </li>
-              <li className="flex items-start gap-2.5">
-                <Phone className="mt-0.5 h-4 w-4 shrink-0 text-brand-orange" />
-                <a href={`tel:${settings.support_phone.replace(/\s/g, "")}`} dir="ltr">
-                  {settings.support_phone}
-                </a>
               </li>
               <li className="flex items-start gap-2.5">
                 <Mail className="mt-0.5 h-4 w-4 shrink-0 text-brand-orange" />

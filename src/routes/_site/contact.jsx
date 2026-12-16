@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
-import { Check, Loader2, Mail, MapPin, Phone, Clock } from "lucide-react";
+import { Check, Loader2, Mail, MapPin, Clock } from "lucide-react";
 import { PageHero } from "@/components/site/PageHero";
 import { submitEnquiry } from "@/lib/server-fns";
 import { useI18n } from "@/lib/i18n";
@@ -146,12 +146,6 @@ function ContactPage() {
                 <li className="flex items-start gap-3">
                   <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-brand-orange" />
                   <span>{tr(settings.address)}</span>
-                </li>
-                <li className="flex items-start gap-3">
-                  <Phone className="mt-0.5 h-4 w-4 shrink-0 text-brand-orange" />
-                  <a href={`tel:${settings.support_phone.replace(/\s/g, "")}`} dir="ltr">
-                    {settings.support_phone}
-                  </a>
                 </li>
                 <li className="flex items-start gap-3">
                   <Mail className="mt-0.5 h-4 w-4 shrink-0 text-brand-orange" />

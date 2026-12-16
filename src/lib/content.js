@@ -93,7 +93,7 @@ export const egyptCities = [
 export const defaultSettings = {
   company_name: "Nawras Logistics",
   support_email: "hello@nilebridge.co",
-  support_phone: "+20 100 000 0000",
+  support_phone: "",
   whatsapp: "",
   address: { en: "Cairo, Egypt", ar: "القاهرة، مصر" },
   hours: { en: "Sunday – Thursday, 9:00 – 18:00", ar: "الأحد – الخميس، ٩:٠٠ – ١٨:٠٠" },

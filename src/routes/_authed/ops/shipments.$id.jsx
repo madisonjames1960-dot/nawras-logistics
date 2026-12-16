@@ -131,7 +131,6 @@ function ShipmentDetail() {
       await printShipmentLabel({
         shipment,
         companyName: settings.company_name,
-        supportPhone: settings.support_phone,
         labels: {
           scan: t("dash.shipments.labelScan"),
           to: t("dash.shipments.labelTo"),
