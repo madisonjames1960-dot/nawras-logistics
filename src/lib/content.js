@@ -92,7 +92,7 @@ export const egyptCities = [
 // Defaults used until the company fills in real details from the operations settings.
 export const defaultSettings = {
   company_name: "Nawras Logistics",
-  support_email: "hello@nilebridge.co",
+  support_email: "support@nawras-logistic.site",
   support_phone: "",
   whatsapp: "",
   address: { en: "Cairo, Egypt", ar: "القاهرة، مصر" },
